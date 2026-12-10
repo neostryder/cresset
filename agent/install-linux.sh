@@ -10,29 +10,16 @@ set -eu
 UNIT="cresset-agent.service"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cresset-agent"
 PROG_DIR="$HOME/.local/share/cresset-agent"
-UNIT_DIR="$HOME/.config/systemd/user"
-UNIT_FILE="$UNIT_DIR/$UNIT"
+SERVICE_DIR="$HOME/.config/systemd/user"
+UNIT_FILE="$SERVICE_DIR/$UNIT"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 
 die() { printf 'install-linux: %s\n' "$1" >&2; exit 1; }
+. "$SRC/install-common.sh"
 
 cmd="${1:-}"
 [ -n "$cmd" ] || die "usage: install-linux.sh install|off|on|hold|release|investigations|status|disable|enable|uninstall"
 shift
-
-write_config() {
-  MACHINE="$1" URL="$2" TOKEN_KEY="$3" SECRET_COMMAND="$4" CONFIG="$CONFIG_DIR/config.json" node -e '
-    const fs = require("node:fs");
-    const e = process.env;
-    let config = {};
-    if (fs.existsSync(e.CONFIG)) config = JSON.parse(fs.readFileSync(e.CONFIG, "utf8"));
-    if (e.MACHINE) config.machine = e.MACHINE;
-    if (e.URL) config.url = e.URL;
-    if (e.TOKEN_KEY) config.token_key = e.TOKEN_KEY;
-    if (e.SECRET_COMMAND) config.secret_command = e.SECRET_COMMAND.split(" ").filter(Boolean);
-    fs.writeFileSync(e.CONFIG, JSON.stringify(config, null, 2) + "\n", { mode: 0o600 });
-  '
-}
 
 case "$cmd" in
   install)
@@ -49,22 +36,7 @@ case "$cmd" in
     command -v node >/dev/null 2>&1 || die "node was not found on PATH"
     NODE="$(command -v node)"
     command -v systemctl >/dev/null 2>&1 || die "systemctl was not found"
-    mkdir -p "$CONFIG_DIR" "$PROG_DIR" "$UNIT_DIR"
-    chmod 700 "$CONFIG_DIR"
-    if [ ! -f "$CONFIG_DIR/config.json" ]; then
-      [ -n "$machine" ] && [ -n "$url" ] && [ -n "$token_key" ] || die "the first install needs --machine, --url, and --token-key"
-    fi
-    if [ -n "$machine$url$token_key$secret_command" ] || [ ! -f "$CONFIG_DIR/config.json" ]; then
-      write_config "$machine" "$url" "$token_key" "$secret_command"
-    fi
-    for file in "$SRC"/*.mjs; do cp "$file" "$PROG_DIR/"; done
-    if [ ! -f "$CONFIG_DIR/intake.secret" ]; then
-      umask 077
-      "$NODE" -e 'process.stdout.write(require("node:crypto").randomBytes(36).toString("base64url"))' > "$CONFIG_DIR/intake.secret"
-    fi
-    chmod 600 "$CONFIG_DIR/intake.secret"
-    rm -f "$CONFIG_DIR/off"
-    CRESSET_AGENT_HOME="$CONFIG_DIR" "$NODE" "$PROG_DIR/cresset-agent.mjs" --check || die "the agent could not read its config or token; no service was written"
+    install_agent "the agent could not read its config or token; no service was written"
     cat > "$UNIT_FILE" <<EOF
 [Unit]
 Description=Cresset desktop agent
@@ -72,8 +44,8 @@ After=network-online.target
 
 [Service]
 Type=simple
-Environment=CRESSET_AGENT_HOME=$CONFIG_DIR
-ExecStart=$NODE $PROG_DIR/cresset-agent.mjs
+Environment="CRESSET_AGENT_HOME=$CONFIG_DIR"
+ExecStart="$NODE" "$PROG_DIR/cresset-agent.mjs"
 Restart=always
 RestartSec=30
 
@@ -102,8 +74,9 @@ EOF
     systemctl --user disable --now "$UNIT" >/dev/null 2>&1 || true
     rm -f "$UNIT_FILE"
     systemctl --user daemon-reload
-    rm -rf "$PROG_DIR"
+    uninstall_program
     echo "Removed the service and the program files. The config, spool, and log in $CONFIG_DIR were kept."
+    report_retained
     ;;
   status)
     echo "systemd: $(systemctl --user is-active "$UNIT" 2>/dev/null || true)"

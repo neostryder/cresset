@@ -34,6 +34,7 @@ $switchFile = Join-Path $config 'collectors.json'
 $secretFile = Join-Path $config 'intake.secret'
 $source = $PSScriptRoot
 $utf8 = New-Object System.Text.UTF8Encoding($false)
+$manifest = '.install-manifest'
 
 function Stop-Agent {
   # End the task instance first: with MultipleInstances IgnoreNew, a task that still counts as running would swallow the next start.
@@ -46,15 +47,80 @@ function Restart-Agent {
   Start-ScheduledTask -TaskName $taskName
 }
 
-function New-IntakeSecret {
-  if (Test-Path $secretFile) { return }
+function New-IntakeSecret($path) {
+  if (Test-Path -LiteralPath $path) { return }
   $bytes = New-Object byte[] 36
   [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
   $text = [Convert]::ToBase64String($bytes).Replace('+', '-').Replace('/', '_')
-  [System.IO.File]::WriteAllText($secretFile, $text, $utf8)
+  [System.IO.File]::WriteAllText($path, $text, $utf8)
   # Only this account may read it: no inherited permissions, no other group.
-  & icacls.exe $secretFile /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null
-  if ($LASTEXITCODE -ne 0) { Remove-Item -Force $secretFile; throw 'Could not restrict the intake secret to your account, so it was not kept.' }
+  & icacls.exe $path /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null
+  if ($LASTEXITCODE -ne 0) { Remove-Item -LiteralPath $path -Force; throw 'Could not restrict the intake secret to your account, so it was not kept.' }
+}
+
+function Get-InstallFiles {
+  Get-ChildItem -LiteralPath $source -File | Where-Object { $_.Extension -in '.mjs', '.ps1' -and $_.Name -ne 'install.ps1' }
+}
+
+function New-InstallStage($parent) {
+  $path = Join-Path $parent ('.cresset-install-' + [Guid]::NewGuid().ToString('N'))
+  [System.IO.Directory]::CreateDirectory($path).FullName
+}
+
+function Test-AgentConfig($programDir, $configDir) {
+  $previousHome = $env:CRESSET_AGENT_HOME
+  try {
+    $env:CRESSET_AGENT_HOME = $configDir
+    & $node (Join-Path $programDir 'cresset-agent.mjs') --check
+    if ($LASTEXITCODE -ne 0) { throw "The agent could not read its config or token (exit $LASTEXITCODE). Nothing was registered." }
+  } finally {
+    $env:CRESSET_AGENT_HOME = $previousHome
+  }
+}
+
+function Publish-Program($programDir, $files) {
+  [System.IO.Directory]::CreateDirectory($home1) | Out-Null
+  $manifestStage = New-InstallStage $home1
+  try {
+    $candidateManifest = Join-Path $manifestStage $manifest
+    [System.IO.File]::WriteAllLines($candidateManifest, [string[]]$files.Name, $utf8)
+    foreach ($file in $files) {
+      if ($programDir) {
+        [System.IO.File]::Move((Join-Path $programDir $file.Name), (Join-Path $home1 $file.Name), $true)
+      } else {
+        Copy-Item -LiteralPath $file.FullName -Force -Destination $home1
+      }
+    }
+    [System.IO.File]::Move($candidateManifest, (Join-Path $home1 $manifest), $true)
+  } finally {
+    [System.IO.Directory]::Delete($manifestStage, $true)
+  }
+}
+
+function Remove-ProgramFiles {
+  $folder = Get-Item -LiteralPath $home1 -Force -ErrorAction SilentlyContinue
+  if (-not $folder) { return 0 }
+  if (-not $folder.PSIsContainer -or ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return 1 }
+
+  $record = Get-Item -LiteralPath (Join-Path $home1 $manifest) -Force -ErrorAction SilentlyContinue
+  $names = if (-not $record) {
+    (Get-InstallFiles).Name
+  } elseif ($record -is [IO.FileInfo] -and -not ($record.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    Get-Content -LiteralPath $record.FullName
+  }
+  foreach ($name in $names) {
+    if (-not $name -or $name.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or [IO.Path]::GetExtension($name) -notin '.mjs', '.ps1') { continue }
+    $file = Get-Item -LiteralPath (Join-Path $home1 $name) -Force -ErrorAction SilentlyContinue
+    if ($file -is [IO.FileInfo] -and -not ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      Remove-Item -LiteralPath $file.FullName -Force
+    }
+  }
+  if ($record -is [IO.FileInfo] -and -not ($record.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    Remove-Item -LiteralPath $record.FullName -Force
+  }
+  $retained = @(Get-ChildItem -LiteralPath $home1 -Force).Count
+  if ($retained -eq 0) { [System.IO.Directory]::Delete($home1) }
+  return $retained
 }
 
 function Read-Switches {
@@ -70,10 +136,11 @@ function Read-Switches {
 
 switch ($Action) {
   'Install' {
-    New-Item -ItemType Directory -Force $home1, $config | Out-Null
+    $reinstall = Test-Path -LiteralPath $configFile -PathType Leaf
+    if (-not $reinstall) { New-Item -ItemType Directory -Force $home1, $config | Out-Null }
     $settings = [ordered]@{}
-    if (Test-Path $configFile) {
-      $existing = Get-Content -Raw $configFile | ConvertFrom-Json -AsHashtable
+    if ($reinstall) {
+      $existing = Get-Content -Raw -LiteralPath $configFile | ConvertFrom-Json -AsHashtable
       foreach ($key in $existing.Keys) { $settings[$key] = $existing[$key] }
     }
     if ($Machine) { $settings['machine'] = $Machine }
@@ -84,14 +151,38 @@ switch ($Action) {
     if ($settings['machine'] -cnotmatch '^[a-z0-9][a-z0-9-]{0,30}$') { throw 'Machine must be lowercase letters, digits, and hyphens.' }
     $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
     if (-not $node -or $node -notlike '*.exe') { throw 'node.exe was not found on PATH.' }
-    # Every module and helper script goes across; this file stays behind.
-    Get-ChildItem -File $source | Where-Object { $_.Extension -in '.mjs', '.ps1' -and $_.Name -ne 'install.ps1' } | Copy-Item -Force -Destination $home1
-    [System.IO.File]::WriteAllText($configFile, ($settings | ConvertTo-Json -Depth 8), $utf8)
-    New-IntakeSecret
-    Remove-Item -Force $offFile -ErrorAction SilentlyContinue
-    # Check the config and the token before registering anything.
-    & $node (Join-Path $home1 'cresset-agent.mjs') --check
-    if ($LASTEXITCODE -ne 0) { throw "The agent could not read its config or token (exit $LASTEXITCODE). Nothing was registered." }
+    $files = @(Get-InstallFiles)
+    $configJson = $settings | ConvertTo-Json -Depth 8
+    if ($reinstall) {
+      $stage = New-InstallStage (Split-Path -Parent $config)
+      try {
+        $candidateConfig = Join-Path $stage 'config.json'
+        $candidateSecret = Join-Path $stage 'intake.secret'
+        foreach ($file in $files) { Copy-Item -LiteralPath $file.FullName -Destination $stage }
+        [System.IO.File]::WriteAllText($candidateConfig, $configJson, $utf8)
+        Set-Acl -LiteralPath $candidateConfig -AclObject (Get-Acl -LiteralPath $configFile)
+        if (Test-Path -LiteralPath $secretFile) {
+          Copy-Item -LiteralPath $secretFile -Destination $candidateSecret
+          Set-Acl -LiteralPath $candidateSecret -AclObject (Get-Acl -LiteralPath $secretFile)
+        } else {
+          New-IntakeSecret $candidateSecret
+        }
+        Test-AgentConfig $stage $stage
+
+        Publish-Program $stage $files
+        [System.IO.File]::Move($candidateConfig, $configFile, $true)
+        if (-not (Test-Path -LiteralPath $secretFile)) { [System.IO.File]::Move($candidateSecret, $secretFile) }
+        Remove-Item -LiteralPath $offFile -Force -ErrorAction SilentlyContinue
+      } finally {
+        [System.IO.Directory]::Delete($stage, $true)
+      }
+    } else {
+      Publish-Program $null $files
+      [System.IO.File]::WriteAllText($configFile, $configJson, $utf8)
+      New-IntakeSecret $secretFile
+      Remove-Item -LiteralPath $offFile -Force -ErrorAction SilentlyContinue
+      Test-AgentConfig $home1 $config
+    }
     $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
     $act = New-ScheduledTaskAction -Execute $conhost -Argument ('--headless "' + $node + '" "' + (Join-Path $home1 'cresset-agent.mjs') + '"')
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
@@ -135,8 +226,9 @@ switch ($Action) {
   'Uninstall' {
     Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
     Stop-Agent
-    Remove-Item -Recurse -Force $home1 -ErrorAction SilentlyContinue
+    $retained = Remove-ProgramFiles
     Write-Output "Removed the task and $home1. The config, spool, and log in $config were kept."
+    if ($retained -gt 0) { Write-Output "Left $retained entries at $home1." }
   }
   'Status' {
     $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue

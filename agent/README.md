@@ -20,6 +20,7 @@ The Cresset desktop agent is a dependency-free Node program that holds one WebSo
 - `install-macos.sh`: the macOS LaunchAgent installer and its switches
 - `install-linux.sh`: the Linux systemd user service installer and its switches
 - `*.d.mts`: types for the tests
+- `install-common.sh`: shared file handling used by the Linux and macOS installers, covering staging, config checks, the install manifest, and safe removal.
 
 ## Token and config
 
@@ -71,6 +72,12 @@ The Event Log collector runs `wevtutil` with an argument list (no shell) and an 
 ### Notifications
 
 The notification collector reads your own Windows toast history through the supported `UserNotificationListener` API, using `notifications.ps1` under Windows PowerShell 5.1 because PowerShell 7 cannot reach that API. Windows requires a one-time grant of access, which you give by running `install.ps1 -Action NotificationAccess` yourself at the keyboard. The agent never requests access, and if access is denied or unsupported, the collector reports that state and reads nothing. Configure it under `collectors.notifications` with `token_key`, `poll_s` (default `30`, range `10` to `3600`), `apps`, and `unlisted`, which accepts only `drop`. Each entry in `apps` is `{id, name, forward_text, tier}`, where `id` is the app user model ID, `forward_text` defaults to `false`, and `tier` defaults to `5` and accepts `3` to `5`. Only listed apps are forwarded, and notifications from every other app are dropped and only counted. With `forward_text` set to `false`, the event says that an allowed app posted a notification and carries no title or body text. Apps whose ID or name looks like mail, messaging, chat, phone mirroring, banking, payments, or a password or authenticator manager are refused at startup even if listed, and the refused count shows in `--check` and in `collect notifications --dry-run`. The agent never reads back its own toasts. Text that looks like a code, a number of six or more digits, a password, or a PIN is dropped even from an allowed app. The first pass after you switch the collector on only records what is already in the history, so nothing from before that point is sent. Events go out under the collector's own owner-only send-scope source, such as `alpha-notifications`, so they always have owner scope.
+
+## Reinstall and uninstall
+
+When you run an installer over an existing install, it stages the new program files and the proposed config in a temporary folder and runs the agent's own `--check` there first. If the check fails, the installer exits with its usual error and nothing installed changes. The program files, config, intake secret, switch files such as `off`, and service definition stay as they were. The installer moves the files into place and clears the `off` switch only after the check passes. All three installers work this way, and a first install behaves as before.
+
+Every install writes a `.install-manifest` file in the program folder. It lists the program files the installer copied, one file name per line. Uninstall removes only the files named there and never follows a symbolic link or Windows reparse point. It removes the program folder only if the folder is then empty. Anything else in the folder stays, such as notes, a custom investigation handler, or nested folders, and the uninstall output says how many entries were left. Installs made before the manifest existed have no manifest. For those, uninstall removes only regular files whose names match the files the current installer would copy (`.mjs` files, plus `.ps1` files on Windows) and leaves everything else. Uninstall still keeps config, spool, and log files.
 
 ## Windows
 
