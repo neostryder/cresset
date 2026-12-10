@@ -1,0 +1,13 @@
+export const USAGE: string;
+export type Step = { local?: "help" | "tools" | "diff"; tool?: string; args?: Record<string, unknown>; values: Record<string, unknown> };
+export type CompareRecord = { ts: string; sender: string; kind?: string; key?: string; title?: string; direct?: { ok?: boolean; configured?: boolean }; cresset?: { ok?: boolean; id?: string }; spooled?: boolean };
+export type DiffEvent = { id: string; title: string; last_seen: string };
+export type DiffItem = { ts: string; title?: string; id?: string; reason: string };
+export type DiffRow = { sender: string; records: number; matched: number; recovered: number; pending: number; missing: DiffItem[]; direct_failed: DiffItem[]; lost: DiffItem[]; extra: DiffItem[] };
+export type DiffResult = { since: string; until: string; senders: DiffRow[]; flagged: number; clean: boolean };
+export function plan(argv: string[], readText?: (file: string) => string): Step;
+export function parseSince(value: string | undefined, now?: Date): Date;
+export function parseCompareLog(text: string): CompareRecord[];
+export function diffReport(input: { records: CompareRecord[]; eventsBySender: Record<string, DiffEvent[]>; since: Date; now?: Date; graceMinutes?: number; excludeTitles?: string[]; onlySenders?: string[] }): DiffResult;
+export function formatDiff(result: DiffResult): string;
+export function main(argv: string[], env?: Record<string, string | undefined>, io?: { out?: (text: string) => void; err?: (text: string) => void; readText?: (file: string) => string; readFile?: (path: string) => string; sshRead?: (host: string, path: string) => string; now?: Date }, fetchImpl?: typeof fetch): Promise<number>;

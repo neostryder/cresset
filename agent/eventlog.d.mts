@@ -1,0 +1,21 @@
+export type EventLogRule = { channel: string; provider: string; levels: number[]; event_ids: number[] | null; match: Record<string, string[]> | null; tier: number | null; category: string };
+export type EventLogConfig = { token_key: string; poll_s: number; backfill_minutes: number; rules: EventLogRule[] };
+export type EventLogRecord = { record_id: number; provider: string; event_id: number; level: number; time: string | null; message: string; data: Record<string, string>; values: string[] };
+export type WevtutilResult = { code: number | null; stdout: string; error?: string | null };
+export const DEFAULT_POLL_S: number;
+export const MAX_PER_QUERY: number;
+export function parseEventLogConfig(raw: unknown): EventLogConfig | null;
+export function buildXPath(rule: EventLogRule, options?: { afterRecord?: number | null; windowMs?: number | null }): string;
+export function parseRenderedXml(text: string): EventLogRecord[];
+export function dataMatches(record: EventLogRecord, rule: EventLogRule): boolean;
+export function eventFor(record: EventLogRecord, rule: EventLogRule, machine: string): { event: Record<string, unknown>; key: string };
+export function runWevtutil(args: string[], options?: { launch?: unknown; limitMs?: number; os?: string }): Promise<WevtutilResult>;
+export function createEventLog(options: {
+  config: EventLogConfig;
+  machine: string;
+  dir: string;
+  run?: (args: string[]) => Promise<WevtutilResult>;
+  submit: (event: Record<string, unknown>, key: string) => { status: string };
+  log?: (text: string) => void;
+  now?: () => number;
+}): { readonly lastEventAt: string | null; rearm(): void; poll(): Promise<{ forwarded: number; error: string | null }> };

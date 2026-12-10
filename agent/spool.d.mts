@@ -1,0 +1,23 @@
+export type SpoolEvent = Record<string, unknown>;
+export type SpoolItem = { seq: number; identity: string; event: SpoolEvent; key: string | null };
+export type SpoolAdd = { status: "queued" | "duplicate" | "coalesced" | "full" | "too_large"; seq?: number };
+export type SpoolStats = { depth: number; oldest_s: number | null; dead: number };
+export type Spool = {
+  add(identity: string, event: SpoolEvent, options?: { key?: string | null }): SpoolAdd;
+  head(skip?: Set<string>): (SpoolItem & { inflight?: boolean }) | undefined;
+  begin(seq: number): void;
+  release(seq: number): void;
+  done(seq: number): void;
+  dead(seq: number, reason: string): void;
+  retryDead(): number;
+  stats(): SpoolStats;
+  pending(): SpoolItem[];
+};
+export const MAX_ITEMS: number;
+export const MAX_ITEM_BYTES: number;
+export const KEY_WINDOW_MS: number;
+export const BODY_WINDOW_MS: number;
+export function canonical(value: unknown): string;
+export function bodyHash(event: SpoolEvent): string;
+export function coalesceKey(identity: string, event: SpoolEvent): string;
+export function createSpool(dir: string, options?: { now?: () => number; maxItems?: number }): Spool;

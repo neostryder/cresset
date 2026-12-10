@@ -1,0 +1,11 @@
+export type InvestigationsConfig = { handler: string[] | null; timeout_s: number; poll_s: number; cwd: string | null; env: Record<string, string> };
+export type HandlerRun = { code: number | null; signal: string | null; stdout: string; stderr: string; timedOut: boolean; error: string | null };
+export type RunnerApi = (method: string, path: string, body?: unknown) => Promise<{ status: number; json: unknown }>;
+export const DEFAULT_TIMEOUT_S: number;
+export const DEFAULT_POLL_S: number;
+export const MAX_OUTPUT: number;
+export function parseInvestigations(raw: unknown): InvestigationsConfig;
+export function handlerEnv(parent: Record<string, string | undefined>, extra: Record<string, string>, ids: { investigation: string; event: string }): Record<string, string | undefined>;
+export function runHandler(argv: string[], input: unknown, options: { timeoutMs: number; cwd?: string | null; env?: Record<string, string | undefined>; os?: string; launch?: unknown }): Promise<HandlerRun>;
+export function reportFor(run: HandlerRun, timeoutS: number): { state: string; summary: string };
+export function investigateOnce(options: { api: RunnerApi; handler: string[]; timeoutS: number; cwd?: string | null; parentEnv?: Record<string, string | undefined>; extraEnv?: Record<string, string>; os?: string; launch?: unknown; log?: (text: string) => void; pause?: (ms: number) => Promise<void> }): Promise<{ did: "none" | "ran"; reason?: string; id?: string; state?: string; report?: number }>;

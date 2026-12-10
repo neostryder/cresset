@@ -1,0 +1,20 @@
+export type NotificationApp = { id: string; name: string; forward_text: boolean; tier: number };
+export type NotificationsConfig = { token_key: string; poll_s: number; apps: NotificationApp[]; refused: number; unlisted: "drop" };
+export type NotificationItem = { app: string; id: string; time?: string; title?: string; body?: string };
+export type NotificationRead = { status: string; items: NotificationItem[]; ignored: number; error: string | null };
+export const DEFAULT_POLL_S: number;
+export const OWN_APP_ID: string;
+export const NEVER_FORWARD: RegExp[];
+export function neverForward(idOrName: string): boolean;
+export function looksSensitive(text: string): boolean;
+export function parseNotificationsConfig(raw: unknown): NotificationsConfig | null;
+export function redactNotification(item: NotificationItem, config: NotificationsConfig, machine: string): { event: Record<string, unknown>; key: string } | null;
+export function readNotifications(apps: NotificationApp[], options?: { helperDir?: string; env?: Record<string, string | undefined>; launch?: unknown; limitMs?: number }): Promise<NotificationRead>;
+export function createNotifications(options: {
+  config: NotificationsConfig;
+  machine: string;
+  dir: string;
+  read?: (apps: NotificationApp[]) => Promise<NotificationRead>;
+  submit: (event: Record<string, unknown>, key: string) => { status: string };
+  now?: () => number;
+}): { readonly lastEventAt: string | null; rearm(): void; poll(): Promise<{ forwarded: number; ignored: number; access: string; error: string | null }> };

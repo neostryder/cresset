@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cresset",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-07",
+  "workers_dev": false,
+  "preview_urls": false,
+  // Placeholders. Copy this file to wrangler.local.jsonc and put the real values there. The Local configuration section of INTEGRATION.md lists each one.
+  "routes": [{ "pattern": "cresset.example.com", "custom_domain": true }],
+  "vars": {
+    "CF_ACCESS_TEAM_DOMAIN": "example.cloudflareaccess.com",
+    "CF_ACCESS_AUD": "0000000000000000000000000000000000000000000000000000000000000000",
+    "PUBLIC_ORIGIN": "https://cresset.example.com",
+    "VAPID_SUBJECT": "mailto:admin@example.com"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "HUB", "class_name": "Hub" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }]
+}

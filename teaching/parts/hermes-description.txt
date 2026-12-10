@@ -1,0 +1,1 @@
+Use when a Hermes agent or watchdog script should report to the owner through Cresset: send a notice, ask for a decision, or wire a script to the client kit with its old alert code as the fallback.

@@ -1,0 +1,39 @@
+{
+  "name": "cresset",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@12.16.1",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dev": "node scripts/wrangler.mjs dev",
+    "deploy": "node scripts/wrangler.mjs deploy",
+    "docs:build": "node scripts/gen-docs.mjs",
+    "docs:check": "node scripts/gen-docs.mjs --check",
+    "teaching:build": "node scripts/gen-teaching.mjs",
+    "teaching:check": "node scripts/gen-teaching.mjs --check",
+    "contract:build": "node scripts/gen-adapter-contract.mjs",
+    "contract:check": "node scripts/gen-adapter-contract.mjs --check",
+    "smoke:client": "node scripts/client-kit-smoke.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "hono": "4.13.23",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261203.1",
+    "@types/node": "26.6.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.0"
+  },
+  "bin": {
+    "cresset": "cli/cresset.mjs"
+  }
+}

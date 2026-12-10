@@ -1,0 +1,34 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+.dev.vars
+.claude/
+CLAUDE.local.md
+*.local.*
+local/
+/bridge/data/
+
+# Private plans and notes live outside the repo
+plans/
+notes/
+scratch/
+_outbox/
+DESIGN-NOTES.md
+OPEN-ITEMS.md
+
+# Build output and dependencies
+node_modules/
+.pnpm-store/
+dist/
+build/
+.wrangler/
+coverage/
+*.log
+__pycache__/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

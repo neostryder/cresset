@@ -1,0 +1,389 @@
+{
+  "method": "POST",
+  "content_type": "application/json",
+  "signing": {
+    "timestamp_header": "x-cresset-timestamp",
+    "timestamp_unit": "seconds",
+    "timestamp_pattern": "^\\d{9,12}$",
+    "signature_header": "x-cresset-signature",
+    "signature_format": "sha256=<lowercase hex HMAC-SHA256>",
+    "signature_pattern": "^sha256=[0-9a-f]{64}$",
+    "signed_bytes": "timestamp + '.' + raw body",
+    "max_clock_skew_seconds": 300
+  },
+  "actions": {
+    "post": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "post"
+        },
+        "event_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "alert",
+            "triage",
+            "moderation",
+            "digest",
+            "status",
+            "notice"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "owner",
+            "admins",
+            "community"
+          ]
+        },
+        "severity": {
+          "type": "string"
+        },
+        "tier": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "thread_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "destinations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "action",
+        "event_id",
+        "kind",
+        "scope",
+        "severity",
+        "tier",
+        "project",
+        "repo",
+        "title",
+        "body",
+        "link",
+        "thread_key",
+        "tags",
+        "destinations"
+      ],
+      "additionalProperties": false
+    },
+    "dm": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "dm"
+        },
+        "event_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recipient": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "error",
+            "warn",
+            "info"
+          ]
+        },
+        "buzz": {
+          "type": "boolean"
+        },
+        "tier": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "severity": {
+          "type": "string"
+        },
+        "project": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "action",
+        "event_id",
+        "recipient",
+        "source",
+        "level",
+        "buzz",
+        "tier",
+        "severity",
+        "project",
+        "title",
+        "body",
+        "link"
+      ],
+      "additionalProperties": false
+    },
+    "decision": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "decision"
+        },
+        "decision_id": {
+          "type": "string"
+        },
+        "recipient": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "emoji": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "allow_text": {
+          "type": "boolean"
+        },
+        "urgent": {
+          "type": "boolean"
+        },
+        "expires_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "decision_id",
+        "recipient",
+        "source",
+        "project",
+        "title",
+        "description",
+        "source_url",
+        "options",
+        "allow_text",
+        "urgent",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "decision_update": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "const": "decision_update"
+        },
+        "decision_id": {
+          "type": "string"
+        },
+        "recipient": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "option_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "option_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "answer_text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "answered_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "action",
+        "decision_id",
+        "recipient",
+        "title",
+        "state",
+        "option_id",
+        "option_label",
+        "answer_text",
+        "answered_by"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "response": {
+    "success": "Any 2xx status.",
+    "refusal": {
+      "status": "Any non-2xx status.",
+      "body": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "pattern": "^[a-z_]{1,40}$"
+          }
+        },
+        "additionalProperties": {}
+      }
+    }
+  },
+  "callback": {
+    "path": "/v1/in/discord",
+    "body": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "decision_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "option_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "emoji": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "dismiss": {
+          "type": "boolean"
+        },
+        "user_id": {
+          "type": "string",
+          "maxLength": 32
+        }
+      },
+      "required": [
+        "decision_id"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
