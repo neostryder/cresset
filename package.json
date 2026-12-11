@@ -22,16 +22,16 @@
     "smoke:client": "node scripts/client-kit-smoke.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.5.0",
     "hono": "4.13.23",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261205.1",
+    "@cloudflare/workers-types": "5.20261207.1",
     "@types/node": "26.6.11",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
-    "wrangler": "4.171.1"
+    "wrangler": "4.172.0"
   },
   "bin": {
     "cresset": "cli/cresset.mjs"
