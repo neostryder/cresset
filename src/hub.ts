@@ -326,13 +326,13 @@ export class Hub extends DurableObject<Env> {
   }
 
   private decide(event: RoutableEvent, now = new Date(), config: RoutingConfig = this.routing()): RouteDecision {
-    return decide(config, event, { now, mutes: readMutes(this.store.meta("mutes"), now), discordReady: this.adapterConfigured(), discordTargets: this.discordTargets, discordRecipient: this.discordRecipient, ready: this.channels.ready() });
+    return decide(config, event, { now, mutes: readMutes(this.store.meta("mutes"), now), discordReady: this.adapterConfigured(), discordTargets: this.discordTargets, discordRecipient: this.discordRecipient, ready: this.channels.ready(), toastMachines: this.channels.toastMachines() });
   }
 
   private routingState(): { version: number | null; config: RoutingConfig; discord_targets: readonly string[]; discord_recipient: string; versions: { id: number; at: string; label: string }[]; available: Record<string, boolean>; health: Record<string, ChannelHealth>; agents: AgentStatus[]; can_undo: boolean; can_redo: boolean } {
     const config = this.routing();
     const version = this.store.currentRoutingVersion();
-    const ctx = { discordReady: this.adapterConfigured(), discordTargets: this.discordTargets, discordRecipient: this.discordRecipient, ready: this.channels.ready() };
+    const ctx = { discordReady: this.adapterConfigured(), discordTargets: this.discordTargets, discordRecipient: this.discordRecipient, ready: this.channels.ready(), toastMachines: this.channels.toastMachines() };
     return {
       health: this.channels.health(config.channels, Date.now()),
       agents: this.channels.agents(Date.now()),
@@ -849,7 +849,7 @@ export class Hub extends DurableObject<Env> {
   /** The channels the daily canary would test and the ones it would leave out, each with the reason. Nothing is sent. */
   private canaryPlan(): { test: Channel[]; skipped: { id: string; name: string; reason: string }[]; cost: number } {
     const settings = this.automation().canary;
-    const ctx = { discordReady: this.adapterConfigured(), discordTargets: this.discordTargets, discordRecipient: this.discordRecipient, ready: this.channels.ready() };
+    const ctx = { discordReady: this.adapterConfigured(), discordTargets: this.discordTargets, discordRecipient: this.discordRecipient, ready: this.channels.ready(), toastMachines: this.channels.toastMachines() };
     const test: Channel[] = [];
     const skipped: { id: string; name: string; reason: string }[] = [];
     let cost = 0;

@@ -62,6 +62,30 @@ describe("mark-read sync through the Hub", () => {
   const markRead = () => h.db.prepare("SELECT detail FROM deliveries WHERE route = 'mark_read'").all() as { detail: string }[];
   const ack = async (id: string) => h.request(`/v1/events/${id}/ack`, "POST", ADMIN, { via: "console" });
 
+  it("delivers a desktop broadcast to capable agents even when one agent replies with a failure first", async () => {
+    const windows = await everywhere();
+    const now = new Date().toISOString();
+    const register = h.db.prepare("INSERT INTO agents (machine, os, version, toasts, first_seen, connected_at, last_seen) VALUES (?, ?, '1', 1, ?, ?, ?)");
+    register.run("mac", "macos", now, now, now);
+    register.run("linux", "linux", now, now, now);
+    const mac: FakeSocket = h.fakeSocket("mac", text => {
+      const message = JSON.parse(text) as { t: string; id: string };
+      if (message.t === "toast") {
+        (h.hub as unknown as { webSocketMessage(socket: WebSocket, text: string): void }).webSocketMessage(mac as unknown as WebSocket, JSON.stringify({ t: "ack", id: message.id, ok: false, detail: "toast_failed" }));
+      }
+    });
+    const linux = h.fakeSocket("linux");
+    const { id } = await h.fire(await h.sourceToken(), {});
+    await h.hub.alarm();
+    const toastIds = (socket: FakeSocket) => socket.sent.map(text => JSON.parse(text) as { t: string; id: string }).filter(msg => msg.t === "toast").map(msg => msg.id);
+    expect(toastIds(windows)).toHaveLength(1);
+    expect(toastIds(mac)).toHaveLength(1);
+    expect(toastIds(windows)).not.toEqual(toastIds(mac));
+    expect(toastIds(linux)).toEqual([]);
+    const delivered = h.db.prepare("SELECT status FROM deliveries WHERE event_id=? AND route='toast.send'").all(id);
+    expect(delivered).toContainEqual({ status: "sent" });
+  });
+
   it("clears the push, closes the toast, and sends one handled note once the iMessage had arrived", async () => {
     const socket = await everywhere();
     const token = await h.sourceToken();

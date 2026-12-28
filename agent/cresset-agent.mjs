@@ -415,7 +415,7 @@ export function createAgent(config, deps = {}) {
         const status = d.status();
         lastSig = sigOf(status);
         lastHbAt = opened;
-        send({ t: "hello", os: d.os, version: VERSION, toast: true, ...(status === undefined ? {} : { status }) });
+        send({ t: "hello", os: d.os, version: VERSION, toast: d.os === "windows" || d.os === "macos", ...(status === undefined ? {} : { status }) });
         every(() => {
           if (d.off()) return ws.close(1000, "off");
           if (d.now() - lastHeard > DEAD_MS) return ws.close(4000, "no pong");
