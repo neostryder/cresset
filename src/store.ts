@@ -653,7 +653,7 @@ export class Store {
   /** Records a connection or a full heartbeat from a local agent. Connecting clears the disconnect time. A status of undefined keeps the saved one. */
   agentSeen(machine: string, now: string, info: { os?: string | undefined; version?: string | undefined; toasts?: boolean | undefined; status?: string | undefined }, connected: boolean): void {
     const row = this.sql.exec<AgentRow>("SELECT * FROM agents WHERE machine = ?", machine).toArray()[0];
-    const toasts = info.toasts === false ? 0 : 1;
+    const toasts = info.toasts === undefined ? row?.toasts ?? 1 : Number(info.toasts);
     if (row === undefined) {
       this.sql.exec("INSERT INTO agents (machine, os, version, toasts, first_seen, connected_at, last_seen, disconnected_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)", machine, info.os ?? "", info.version ?? "", toasts, now, connected ? now : null, now, info.status ?? null);
       return;

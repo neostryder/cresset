@@ -36,7 +36,7 @@ export function actionOf(kind: string): OutboundAction | undefined {
  * the saved health of each channel, and the desktop agents' WebSockets (Durable Object hibernation API).
  */
 export class ChannelRuntime {
-  private readonly acks = new Map<string, (result: SendResult) => void>();
+  private readonly acks = new Map<string, { socket: WebSocket; settle: (result: SendResult) => void }>();
   private readonly presence = new Map<string, (machine: string, idle: number | null) => void>();
 
   constructor(private readonly ctx: DurableObjectState, private readonly env: Env, private readonly store: Store, private readonly fetcher: () => Fetcher = () => fetch, private readonly onToastClick: (eventId: string) => void = () => {}) {}
@@ -46,12 +46,16 @@ export class ChannelRuntime {
     if (kind === "imessage") return imessageIssue(this.env);
     if (kind === "email") return emailIssue(this.env);
     if (kind === "teams") return teamsUrlIssue(this.env.TEAMS_WEBHOOK_URL);
-    if (kind === "toast") return this.store.agents().length === 0 ? "no_agent" : undefined;
+    if (kind === "toast") return this.toastMachines().length === 0 ? "no_agent" : undefined;
     return undefined;
   }
 
   ready(): Partial<Record<ChannelKind, boolean>> {
     return { imessage: this.setupIssue("imessage") === undefined, email: this.setupIssue("email") === undefined, teams: this.setupIssue("teams") === undefined, toast: this.setupIssue("toast") === undefined };
+  }
+
+  toastMachines(): string[] {
+    return this.store.agents().filter(row => row.toasts === 1 && row.os !== "linux").map(row => row.machine);
   }
 
   /** One delivery. Never throws. */
@@ -136,7 +140,7 @@ export class ChannelRuntime {
       else if (issue !== undefined) out[channel.id] = make("needs_setup", issue);
       else if (channel.kind === "toast") {
         const machine = String(channel.config.machine ?? "");
-        const mine = agents.filter((agent) => machine === "" || agent.machine === machine);
+        const mine = agents.filter((agent) => agent.toasts && (machine === "" || agent.machine === machine));
         out[channel.id] = mine.some((agent) => agent.state === "online") ? make(record.last === "fail" ? "failing" : "ok", record.detail ?? "online") : make("offline", mine.length === 0 ? "no_agent" : "agent_offline");
       } else if (record.ok_at === undefined && record.fail_at === undefined) out[channel.id] = make("untested", "");
       else out[channel.id] = make(record.last === "fail" ? "failing" : "ok", record.detail ?? "");
@@ -154,7 +158,7 @@ export class ChannelRuntime {
         const attachment = socket.deserializeAttachment() as Attachment | null;
         heard = Math.max(heard ?? 0, stamp ?? 0, attachment?.last_seen ?? 0);
       }
-      return { machine: row.machine, os: row.os, version: row.version, state: agentState(sockets.length > 0, heard, now), last_seen: row.last_seen, connected_at: row.connected_at, toasts: row.toasts === 1, detail: parseAgentDetail(row.status) };
+      return { machine: row.machine, os: row.os, version: row.version, state: agentState(sockets.length > 0, heard, now), last_seen: row.last_seen, connected_at: row.connected_at, toasts: row.toasts === 1 && row.os !== "linux", detail: parseAgentDetail(row.status) };
     });
   }
 
@@ -197,10 +201,10 @@ export class ChannelRuntime {
     } else if (data.t === "toast_click") {
       this.onToastClick(data.event);
     } else if (data.t === "ack") {
-      const settle = this.acks.get(data.id);
-      if (settle !== undefined) {
+      const ack = this.acks.get(data.id);
+      if (ack?.socket === socket) {
         this.acks.delete(data.id);
-        settle({ ok: data.ok, detail: data.ok ? "shown" : data.detail || "agent_error" });
+        ack.settle({ ok: data.ok, detail: data.ok ? "shown" : data.detail || "agent_error" });
       }
     } else if (data.t === "hello") {
       this.store.agentSeen(attachment.machine, stamp, { os: data.os, version: data.version, toasts: data.toast, status: data.status === undefined ? undefined : JSON.stringify(data.status) }, true);
@@ -289,32 +293,27 @@ export class ChannelRuntime {
   }
 
   private async sendToast(payload: OutboundPayload): Promise<SendResult> {
-    const sockets = payload.machine === "" ? this.ctx.getWebSockets() : this.ctx.getWebSockets(payload.machine);
+    const machines = this.toastMachines().filter(machine => !payload.machine || machine === payload.machine);
+    const sockets = machines.flatMap(machine => this.ctx.getWebSockets(machine));
     if (sockets.length === 0) return { ok: false, detail: "agent_offline" };
-    const id = crypto.randomUUID();
-    const answer = new Promise<SendResult>((resolve) => {
+    const results = await Promise.all(sockets.map(socket => new Promise<SendResult>((resolve) => {
+      const id = crypto.randomUUID();
       const timer = setTimeout(() => {
-        if (this.acks.delete(id)) resolve({ ok: false, detail: "no_ack" });
+        this.acks.delete(id);
+        resolve({ ok: false, detail: "no_ack" });
       }, TOAST_ACK_MS);
-      this.acks.set(id, (result) => {
+      const settle = (result: SendResult) => {
         clearTimeout(timer);
+        this.acks.delete(id);
         resolve(result);
-      });
-    });
-    const text = JSON.stringify(toastMessage(id, payload));
-    let sent = 0;
-    for (const socket of sockets) {
+      };
+      this.acks.set(id, { socket, settle });
       try {
-        socket.send(text);
-        sent += 1;
+        socket.send(JSON.stringify(toastMessage(id, payload)));
       } catch {
-        // a dead socket is reported by the missing acknowledgment
+        settle({ ok: false, detail: "agent_offline" });
       }
-    }
-    if (sent === 0) {
-      this.acks.delete(id);
-      return { ok: false, detail: "agent_offline" };
-    }
-    return answer;
+    })));
+    return results.find(result => result.ok) ?? results[0] ?? { ok: false, detail: "agent_offline" };
   }
 }

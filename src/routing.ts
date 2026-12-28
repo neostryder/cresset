@@ -349,12 +349,13 @@ export function matches(match: RuleMatch, event: RoutableEvent): boolean {
   return true;
 }
 
-export type RoutingContext = { now: Date; mutes: Mutes; discordReady: boolean; discordTargets?: readonly DiscordTarget[]; discordRecipient?: string; ready?: Partial<Record<ChannelKind, boolean>> };
+export type RoutingContext = { now: Date; mutes: Mutes; discordReady: boolean; discordTargets?: readonly DiscordTarget[]; discordRecipient?: string; ready?: Partial<Record<ChannelKind, boolean>>; toastMachines?: readonly string[] };
 
 /** `ready` carries whether each new kind has its settings (secrets, a registered agent); a kind it leaves out counts as ready. */
-export function channelAvailable(channel: Channel, ctx: Pick<RoutingContext, "discordReady" | "discordTargets" | "ready">): boolean {
+export function channelAvailable(channel: Channel, ctx: Pick<RoutingContext, "discordReady" | "discordTargets" | "ready" | "toastMachines">): boolean {
   if (channel.kind === "discord") return ctx.discordReady && (ctx.discordTargets ?? DISCORD_TARGETS).includes(channel.config.target as DiscordTarget);
   if (channel.kind === "discord_dm") return ctx.discordReady;
+  if (channel.kind === "toast" && channel.config.machine && ctx.toastMachines) return ctx.toastMachines.includes(String(channel.config.machine));
   return ctx.ready?.[channel.kind] !== false;
 }
 
