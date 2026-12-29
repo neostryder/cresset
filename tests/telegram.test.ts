@@ -115,4 +115,13 @@ describe("Telegram API", () => {
     const fetcher = vi.fn<typeof fetch>().mockRejectedValue(error);
     expect(await telegramCall("test-placeholder", "sendMessage", {}, fetcher)).toMatchObject({ status: "failed", detail });
   });
+
+  it.each([
+    ["editMessageText", "Bad Request: message is not modified: specified new message content and reply markup are exactly the same", "sent", "unchanged", 200],
+    ["editMessageText", "Bad Request: message to edit not found", "failed", "http_400", 400],
+    ["sendMessage", "Bad Request: message is not modified", "failed", "http_400", 400],
+  ] as const)("maps an HTTP 400 from %s with description %s", async (method, description, status, detail, code) => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ ok: false, error_code: 400, description }, { status: 400 }));
+    expect(await telegramCall("test-placeholder", method, {}, fetcher)).toEqual({ status, detail, code });
+  });
 });

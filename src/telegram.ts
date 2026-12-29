@@ -102,6 +102,13 @@ export async function telegramCall(token: string, method: string, body: Record<s
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(5000),
     });
+    if (method === "editMessageText" && response.status === 400) {
+      const error = await response.json().catch(() => null) as { ok?: unknown; error_code?: unknown; description?: unknown } | null;
+      if (error?.ok === false && error.error_code === 400 && typeof error.description === "string"
+        && /^Bad Request: message is not modified(?::|$)/.test(error.description)) {
+        return { status: "sent", detail: "unchanged", code: 200 };
+      }
+    }
     if (!response.ok) return { status: "failed", detail: `http_${response.status}`, code: response.status };
     const data: unknown = await response.json();
     if (typeof data !== "object" || data === null || !("ok" in data)) {
