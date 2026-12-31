@@ -133,6 +133,7 @@ export function buildServer(call: HubCall, scope: McpScope, name: string): McpSe
     allow_text: z.boolean().default(true),
     urgent: z.boolean().default(false).describe("Send the iMessage step at once instead of after the wait."),
     escalate_min: z.number().int().min(0).max(1440).optional().describe("Minutes to wait before the iMessage step. 0 means never. Leave out to use the owner's setting."),
+    only: z.enum(["imessage"]).optional().describe("To ask a question over iMessage alone, set this to imessage."),
   }, (input) => passthrough(call, "POST", "/v1/decisions", input));
 
   tool("cresset_list_events", "List events", "List stored events, newest first, across every source.", {

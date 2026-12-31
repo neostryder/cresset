@@ -613,6 +613,7 @@ export function buildAsk(fields, sender) {
   for (const key of ["description", "expires_at", "default_option", "default_at"]) if (base[key]) ask[key] = clip(base[key], 1000);
   if (base.allow_text !== undefined && base.allow_text !== null) ask.allow_text = Boolean(base.allow_text);
   if (base.urgent) ask.urgent = true;
+  if (base.only) ask.only = clip(base.only, 20);
   if (base.escalate_min !== undefined && base.escalate_min !== null && base.escalate_min !== "") {
     const minutes = Number(base.escalate_min);
     if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) throw new Usage("escalate_min must be a whole number of minutes from 0 to 1440");
@@ -675,13 +676,14 @@ const OPTIONS = {
   default: { type: "string" },
   "default-at": { type: "string" },
   urgent: { type: "boolean" },
+  only: { type: "string" },
   "escalate-min": { type: "string" },
   refresh: { type: "boolean" },
 };
 
 const USAGE = `usage: notification-client <send|ask|drain|status> --sender NAME [options]
   send   --title T [--attach FILE] [--description D] [--severity N|name] [--host] [--component] [--class] [--kind] [--scope] [--category] [--project] [--link] [--fingerprint] [--recovers FINGERPRINT] [--recovers-class CLASS]
-  ask    --title T --option id=Label --option id=Label [--project P] [--ref REF] [--default ID --default-at ISO] [--urgent] [--escalate-min MINUTES]
+  ask    --title T --option id=Label --option id=Label [--project P] [--ref REF] [--default ID --default-at ISO] [--urgent] [--escalate-min MINUTES] [--only imessage]
   send|ask --from-hook claude|codex [payload]   build the event from a hook payload (stdin, or the last argument for Codex)
   drain  retry the spool now
   status [--refresh] show the mode, spool counts, and the token length
@@ -724,7 +726,7 @@ export async function main(argv, readStdin = () => readFileSync(0, "utf8")) {
       kind: values.kind, scope: values.scope, category: values.category, link: values.link, fingerprint: values.fingerprint, repo: values.repo, recovers: values.recovers, recovers_class: values["recovers-class"],
       next_step: values["next-step"], thread_key: values["thread-key"], body: values.body, severity: values.severity ?? values.tier,
       external_ref: values.ref, default_option: values.default, default_at: values["default-at"],
-      urgent: values.urgent, escalate_min: values["escalate-min"],
+      urgent: values.urgent, only: values.only, escalate_min: values["escalate-min"],
     });
     if (values["from-hook"]) {
       const text = payloadText ?? (process.stdin.isTTY ? "" : readStdin());

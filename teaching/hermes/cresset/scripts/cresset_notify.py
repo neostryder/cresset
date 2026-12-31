@@ -32,7 +32,7 @@ EVENT_FIELDS = ("host", "component", "class", "severity", "title", "description"
                 "project", "repo", "next_step", "link", "fingerprint", "thread_key", "interrupt", "body", "count",
                 "recovers", "recovers_class")
 ASK_FIELDS = ("project", "title", "description", "options", "external_ref", "expires_at", "default_option",
-              "default_at", "allow_text", "urgent", "escalate_min")
+              "default_at", "allow_text", "urgent", "escalate_min", "only")
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 USER_AGENT = "cresset-client-kit/" + VERSION
 LOCK_STALE_SECONDS = 120
@@ -751,6 +751,8 @@ def build_ask(fields, sender):
         ask["allow_text"] = bool(base["allow_text"])
     if base.get("urgent"):
         ask["urgent"] = True
+    if base.get("only"):
+        ask["only"] = clip(base["only"], 20)
     if base.get("escalate_min") not in (None, ""):
         try:
             minutes = int(base["escalate_min"])
@@ -825,6 +827,7 @@ def parse_args(argv):
             p.add_argument("--default", dest="default_option")
             p.add_argument("--default-at", dest="default_at")
             p.add_argument("--urgent", action="store_true", help="send the iMessage step at once instead of after the wait")
+            p.add_argument("--only", choices=["imessage"], help="To ask a question over iMessage alone, set this to imessage.")
             p.add_argument("--escalate-min", dest="escalate_min", help="minutes to wait before the iMessage step, 0 to 1440; 0 means never")
     drain = sub.add_parser("drain")
     drain.add_argument("--sender", required=True)
@@ -853,7 +856,7 @@ def main(argv=None):
                           "token_length": token_length, "pending": pending, "rejected": rejected, "config": cfg["_path"],
                           "fallback_configured": bool(sender.get("fallback"))}))
         return 0
-    fields = {k: getattr(args, k, None) for k in (*EVENT_FIELDS, "external_ref", "default_option", "default_at", "urgent", "escalate_min") if hasattr(args, k)}
+    fields = {k: getattr(args, k, None) for k in (*EVENT_FIELDS, "external_ref", "default_option", "default_at", "urgent", "escalate_min", "only") if hasattr(args, k)}
     if args.from_hook:
         text = args.payload if args.payload is not None else ("" if sys.stdin.isatty() else sys.stdin.read())
         adapted = adapt_hook(args.from_hook, text, sender)
