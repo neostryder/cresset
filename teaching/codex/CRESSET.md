@@ -16,7 +16,7 @@ The kit lives in the `clients/` folder of the repo. Each file is a single file w
 - `cresset-notify.mjs`: Node 22 or newer.
 - `cresset-notify.sh`: a POSIX shell wrapper. It runs the Python edition if `python3` or `python` is found beside it, else the Node edition. Set `CRESSET_CLIENT=node` to force Node.
 
-All three take the same arguments, read the same config file, and write the same spool format, so one edition can retry what another edition spooled. On Windows, anything the kit starts runs with no console window.
+All three take the same arguments, read the same config file, and write the same spool format, so one edition can retry what another edition spooled. On Windows, anything the kit starts runs with no console window. Senders can share one spool folder: a retry posts each queued item with the token of the sender that queued it, because Cresset names an event's source after the token that posts it. If that sender is not in the config, is in direct mode, or has a token that cannot be read, the item stays queued until the sender's own next run.
 
 The Python and Node files can also be imported:
 

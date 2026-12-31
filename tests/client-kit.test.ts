@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NetworkError, Rejected, Spool, adaptHook, askDecision, buildAsk, buildEvent, deliver, drainSpool, eventKey, getToken, main, sendEvent, senderConfig, type Sender, type Transport } from "../clients/cresset-notify.mjs";
+import { NetworkError, Rejected, Spool, adaptHook, askDecision, buildAsk, buildEvent, deliver, drainSpool, eventKey, getToken, loadConfig, main, sendEvent, senderConfig, type Sender, type Transport } from "../clients/cresset-notify.mjs";
 
 const secret = "fake-token-placeholder-0123456789ABCDEFGHIJKL";
 let dir: string;
@@ -211,6 +211,22 @@ describe("fallback and spool", () => {
     expect(seen.arg).toBe("hello|error");
     expect(JSON.parse(seen.stdin).title).toBe("hello");
     expect(seen.env).toBe(seen.stdin);
+  });
+
+  it("posts a queued item as the sender that queued it", async () => {
+    const path = join(dir, "shared.json");
+    const entry = { mode: "cresset", url: "https://relay.example.com" };
+    writeFileSync(path, JSON.stringify({ remote_config: false, senders: { one: { ...entry, token_key: "KIT_ONE" }, two: { ...entry, token_key: "KIT_TWO" } } }));
+    const cfg = loadConfig(path);
+    const [one, two] = [senderConfig(cfg, "one"), senderConfig(cfg, "two")];
+    await deliver(one, "event", event("from one"), { transport: down, token: "token-one" });
+    new Spool(join(dir, "spool")).add("event", "gone", "fp:x", { title: "from a removed sender" }, false);
+    vi.stubEnv("KIT_ONE", "token-one");
+    const seen: [string, unknown][] = [];
+    const drained = await drainSpool(two, async (_u, _p, token, payload) => (seen.push([token, payload.title]), { status: 201, body: {} }), "token-two");
+    vi.unstubAllEnvs();
+    expect(seen).toEqual([["token-one", "from one"]]);
+    expect(drained).toMatchObject({ sent: 1, remaining: 1 });
   });
 });
 

@@ -160,6 +160,22 @@ class SpoolTests(KitCase):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0][1]["payload"]["count"], 3)
 
+    def test_a_retry_posts_as_the_sender_that_queued_it(self):
+        path = os.path.join(self.dir, "shared.json")
+        entry = {"mode": "cresset", "url": "https://relay.example.com"}
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump({"remote_config": False, "senders": {"one": dict(entry, token_key="KIT_ONE"), "two": dict(entry, token_key="KIT_TWO")}}, handle)
+        cfg = kit.load_config(path)
+        one, two = kit.sender_config(cfg, "one"), kit.sender_config(cfg, "two")
+        kit.deliver(one, "event", self.event("from one"), transport=down, token="token-one")
+        kit.Spool(kit.spool_dir(two)).add("event", "gone", "fp:x", {"title": "from a removed sender"}, False)
+        seen = []
+        record = lambda u, p, t, pl, to: (seen.append((t, pl["title"])), (201, {}))[1]
+        with patch.dict(os.environ, {"KIT_ONE": "token-one"}):
+            drained = kit.drain_spool(two, record, "token-two")
+        self.assertEqual(seen, [("token-one", "from one")])
+        self.assertEqual((drained["sent"], drained["remaining"]), (1, 1))
+
     def test_refused_payload_is_parked_not_retried(self):
         def refuse(url, path, token, payload, timeout):
             raise kit.Rejected(422, {"error": "invalid"})

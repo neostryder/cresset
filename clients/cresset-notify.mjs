@@ -60,7 +60,8 @@ export function senderConfig(cfg, name) {
   if (!MODES.includes(merged.mode)) throw new Usage(`The mode for ${name} is invalid.`);
   if (cfg.remote_config === false) merged.remote_config = false;
   merged._hasEntry = hasEntry;
-  merged._dir = dirname(resolve(cfg._path ?? configPath()));
+  merged._config = resolve(cfg._path ?? configPath());
+  merged._dir = dirname(merged._config);
   return merged;
 }
 
@@ -455,7 +456,25 @@ export async function drainSpool(sender, transport = httpPost, token) {
   return retrySpool(sender, transport, resolved.token);
 }
 
-/** Send spooled items oldest first. Stops at the first retryable failure so order is kept. */
+/** The other sender that queued an item in a shared spool, with its token, or undefined when this run cannot post as it. */
+function peerSender(sender, name) {
+  try {
+    const cfg = loadConfig(sender._config);
+    if (!Object.hasOwn(cfg.senders ?? {}, name)) return undefined;
+    const peer = senderConfig(cfg, name);
+    if (peer.mode === "direct" || !peer.url || spoolDir(peer) !== spoolDir(sender)) return undefined;
+    return { peer, secret: getToken(peer) };
+  } catch (error) {
+    if (error instanceof NetworkError || error instanceof Usage) return undefined;
+    throw error;
+  }
+}
+
+/**
+ * Send spooled items oldest first. Stops at the first retryable failure so order is kept.
+ * Senders share a spool folder, and Cresset names an event's source after the token that posts it, so each item goes out as the
+ * sender that queued it. An item whose sender cannot be loaded here stays queued for that sender's own run.
+ */
 async function retrySpool(sender, transport = httpPost, token) {
   const spool = new Spool(spoolDir(sender));
   const release = spool.lock();
@@ -465,7 +484,8 @@ async function retrySpool(sender, transport = httpPost, token) {
   let blocked = false;
   try {
     const entries = spool.entries();
-    if (entries.length > 0) {
+    const own = sender.name;
+    if (entries.some(([, entry]) => (entry.sender ?? own) === own)) {
       try {
         token = token ?? getToken(sender);
       } catch (error) {
@@ -473,9 +493,19 @@ async function retrySpool(sender, transport = httpPost, token) {
         throw error;
       }
     }
+    const peers = new Map();
     for (const [path, entry] of entries) {
+      const owner = entry.sender ?? own;
+      let poster = sender;
+      let secret = token;
+      if (owner !== own) {
+        if (!peers.has(owner)) peers.set(owner, peerSender(sender, owner));
+        const found = peers.get(owner);
+        if (!found) continue;
+        ({ peer: poster, secret } = found);
+      }
       try {
-        await transport(sender.url, endpointFor(entry.kind), token, entry.payload, Number(sender.timeout_seconds ?? 4));
+        await transport(poster.url, endpointFor(entry.kind), secret, entry.payload, Number(poster.timeout_seconds ?? 4));
         spool.complete(path);
         sent += 1;
       } catch (error) {

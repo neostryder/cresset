@@ -100,7 +100,8 @@ def sender_config(cfg, name):
     if cfg.get("remote_config") is False:
         merged["remote_config"] = False
     merged["_has_entry"] = name in senders
-    merged["_dir"] = os.path.dirname(os.path.abspath(cfg.get("_path", config_path())))
+    merged["_config"] = os.path.abspath(cfg.get("_path", config_path()))
+    merged["_dir"] = os.path.dirname(merged["_config"])
     return merged
 
 
@@ -573,8 +574,25 @@ def drain_spool(sender, transport=None, token=None):
     return _retry_spool(sender, transport, token)
 
 
+def _peer_sender(sender, name):
+    """The other sender that queued an item in a shared spool, with its token, or None when this run cannot post as it."""
+    try:
+        cfg = load_config(sender.get("_config"))
+        if name not in (cfg.get("senders") or {}):
+            return None
+        peer = sender_config(cfg, name)
+        if peer["mode"] == "direct" or not peer.get("url") or spool_dir(peer) != spool_dir(sender):
+            return None
+        return peer, get_token(peer)
+    except (NetworkError, SystemExit):
+        return None
+
+
 def _retry_spool(sender, transport=None, token=None):
     """Send spooled items oldest first. Stops at the first retryable failure so order is kept.
+
+    Senders share a spool folder, and Cresset names an event's source after the token that posts it, so each item goes out as the
+    sender that queued it. An item whose sender cannot be loaded here stays queued for that sender's own run.
 
     Returns {"sent": n, "rejected": n, "remaining": n, "blocked": bool}.
     """
@@ -586,15 +604,26 @@ def _retry_spool(sender, transport=None, token=None):
     blocked = False
     try:
         entries = spool.entries()
-        if entries:
+        own = sender.get("name")
+        if any(entry.get("sender", own) == own for _, entry in entries):
             try:
                 token = token or get_token(sender)
             except NetworkError:
                 return {"sent": 0, "rejected": 0, "remaining": len(entries), "blocked": True}
+        peers = {}
         for path, entry in entries:
+            owner = entry.get("sender", own)
+            if owner == own:
+                poster, secret = sender, token
+            else:
+                if owner not in peers:
+                    peers[owner] = _peer_sender(sender, owner)
+                if peers[owner] is None:
+                    continue
+                poster, secret = peers[owner]
             try:
-                (transport or http_post)(sender["url"], endpoint_for(entry["kind"]), token, entry["payload"],
-                                         float(sender.get("timeout_seconds", 4)))
+                (transport or http_post)(poster["url"], endpoint_for(entry["kind"]), secret, entry["payload"],
+                                         float(poster.get("timeout_seconds", 4)))
                 spool.complete(path)
                 sent += 1
             except Rejected as error:

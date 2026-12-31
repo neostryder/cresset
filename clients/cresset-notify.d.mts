@@ -16,6 +16,7 @@ export class Spool {
   dir: string;
   rejected: string;
   entries(): Array<[string, Record<string, any>]>;
+  add(kind: string, senderName: string, key: string, payload: Record<string, any>, fallbackDelivered: boolean): string;
   count(): [number, number];
 }
 export function homeDir(): string;
