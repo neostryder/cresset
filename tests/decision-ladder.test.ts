@@ -165,6 +165,13 @@ describe("the decision ladder through the Hub", () => {
     expect(h.telegramBodies()).toHaveLength(0);
   });
 
+  it("holds a flood of iMessage-only questions like any other", async () => {
+    const token = await boot();
+    for (let n = 0; n < 5; n++) await ask(token, { only: "imessage", external_ref: `flood-${n}`, title: `Question ${n}` });
+    const response = await h.request("/v1/decisions", "POST", token, { ...decisionInput, only: "imessage", external_ref: "flood-5", title: "Question 5" });
+    expect(await response.json()).toMatchObject({ delivered: false, held: "flood" });
+  });
+
   it("refuses an iMessage-only question when there is no iMessage channel", async () => {
     const token = await boot();
     await h.saveConfig((config) => ({ ...config, channels: config.channels.map((channel) => (channel.kind === "imessage" ? { ...channel, enabled: false } : channel)) }));

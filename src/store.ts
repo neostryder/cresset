@@ -516,7 +516,7 @@ export class Store {
 
   /** How many of this source's decisions went to Telegram since the given time. */
   announcedDecisionsSince(source: string, since: string): number {
-    return this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM decisions WHERE source = ? AND telegram_message_id IS NOT NULL AND created_at >= ?", source, since).toArray()[0]?.n ?? 0;
+    return this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM decisions WHERE source = ? AND (telegram_message_id IS NOT NULL OR only_channel IS NOT NULL) AND created_at >= ?", source, since).toArray()[0]?.n ?? 0;
   }
 
   /** Whether this source already has an open decision with the same title and description. */
