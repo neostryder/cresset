@@ -176,4 +176,5 @@ export type Decision = {
   ladder_at: string | null;
   /** How many steps after the first have been sent. */
   ladder_rung: number;
+  only_channel: string | null;
 };

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bluebubblesAnswer } from "../src/bluebubbles";
+import { AUTOMATION_STRINGS } from "../src/automation-strings";
 import { optionForEmoji, signCallback, tapbackEmoji } from "../src/decision";
 import { decisionImessage, ladderStart } from "../src/decision-delivery";
 import type { Decision, Env } from "../src/types";
@@ -64,6 +65,13 @@ describe("ladderStart", () => {
     expect(ladderStart(base, { ...settings, escalate: false }, now).at).toBeNull();
     expect(ladderStart({ ...base, escalate_min: 0 }, settings, now).at).toBeNull();
     expect(ladderStart({ ...base, expires_at: "2026-12-04T12:10:00.000Z" }, settings, now).at).toBeNull();
+  });
+
+  it("prints a long question once in an iMessage-only message, and keeps a description that adds to the title", () => {
+    const only = { ...base, id: "x", project: "p", only_channel: "imessage", source_url: null, allow_text: 1, options: JSON.stringify(options) } as Decision;
+    const long = "May I merge the branch that changes how jobs wait for an answer?";
+    expect(decisionImessage({ ...only, title: "May I merge the branch that...", description: long }).body.split("\n\n")[0]).toBe(`p: ${long}`);
+    expect(decisionImessage({ ...only, title: "May I merge?", description: "The checks passed." }).body.startsWith("p: May I merge?\n\nThe checks passed.\n\n1. ")).toBe(true);
   });
 
   it("names every option with its number and tapback in the iMessage", () => {
@@ -141,6 +149,27 @@ describe("the decision ladder through the Hub", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain(`Decision ID: ${id}`);
     expect(row(id)).toMatchObject({ ladder_rung: 1, ladder_at: null, state: "open" });
+  });
+
+  it("sends an iMessage-only question nowhere else, as a short message, and says when the answer arrived", async () => {
+    const token = await boot();
+    const id = await messaged(token, { only: "imessage", urgent: false, external_ref: "only-1", title: "May I merge?", description: undefined });
+    expect(adapterBodies()).toHaveLength(0);
+    expect(h.telegramBodies()).toHaveLength(0);
+    expect(imessages()).toEqual([`sample-project: May I merge?\n\n1. Accept the report (\u{1F44D})\n2. Reject the report (\u{1F44E})\n3. Ask for more detail\n\nID: ${id}`]);
+    await post({ text: "1" });
+    await h.hub.alarm();
+    expect(row(id)).toMatchObject({ state: "answered", answered_by: "imessage" });
+    expect(imessages().at(-1)).toBe(AUTOMATION_STRINGS.answer_received.replace("{answer}", "Accept the report"));
+    expect(adapterBodies()).toHaveLength(0);
+    expect(h.telegramBodies()).toHaveLength(0);
+  });
+
+  it("refuses an iMessage-only question when there is no iMessage channel", async () => {
+    const token = await boot();
+    await h.saveConfig((config) => ({ ...config, channels: config.channels.map((channel) => (channel.kind === "imessage" ? { ...channel, enabled: false } : channel)) }));
+    const response = await h.request("/v1/decisions", "POST", token, { ...decisionInput, only: "imessage" });
+    expect(response.status).toBe(409);
   });
 
   it("sends an urgent question to iMessage at once", async () => {

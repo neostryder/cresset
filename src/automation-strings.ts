@@ -2,6 +2,7 @@
 export const AUTOMATION_STRINGS = {
   push_handled_title: "Handled elsewhere",
   handled_note_title: "Handled",
+  answer_received: "Answer recorded and being sent: {answer}",
   handled_note_body: "{title} was acknowledged in {where}.",
   where_telegram: "Telegram",
   where_console: "the console",

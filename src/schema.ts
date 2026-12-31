@@ -129,6 +129,8 @@ export const decisionSchema = z.object({
   urgent: z.boolean().default(false),
   escalate_min: z.number().int().min(0).max(1440).optional(),
   callback_url: z.url({ protocol: /^https$/ }).max(500).optional(),
+  /** Sends the question to this channel and no other, as a short message, at once. */
+  only: z.enum(["imessage"]).optional(),
 }).strict().superRefine((value, context) => {
   const ids = value.options.map((option) => option.id);
   if (new Set(ids).size !== ids.length) context.addIssue({ code: "custom", path: ["options"], message: "duplicate_option" });

@@ -153,6 +153,7 @@ export class Store {
     this.addColumn("decisions", "escalate_min", "INTEGER");
     this.addColumn("decisions", "ladder_at", "TEXT");
     this.addColumn("decisions", "ladder_rung", "INTEGER NOT NULL DEFAULT 0");
+    this.addColumn("decisions", "only_channel", "TEXT");
     this.addColumn("events", "held", "INTEGER NOT NULL DEFAULT 0");
     this.addColumn("events", "acked_via", "TEXT");
     this.addColumn("events", "flap_key", "TEXT");

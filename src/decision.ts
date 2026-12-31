@@ -36,6 +36,7 @@ export function prepareDecision(input: DecisionInput, source: string, id: string
     callback_state: input.callback_url === undefined ? "none" : "pending", callback_attempts: 0, callback_next_at: null,
     telegram_message_id: null, last_alert_at: now, created_at: now, redacted: redacted ? 1 : 0,
     urgent: input.urgent ? 1 : 0, escalate_min: input.escalate_min ?? null, ladder_at: null, ladder_rung: 0,
+    only_channel: input.only ?? null,
   };
 }
 

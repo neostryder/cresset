@@ -36,6 +36,17 @@ export function decisionImessage(decision: Decision): { title: string; body: str
     const emoji = optionEmoji(option, index);
     return `${index + 1}. ${option.label}${emoji === undefined ? "" : ` (${emoji})`}`;
   });
+  const title = `${decision.project}: ${decision.title}`.slice(0, 160);
+  // An iMessage-only question is kept short: the question once, the options, and the line a tapback is matched by.
+  if (decision.only_channel === "imessage") {
+    // A title cut from a long description is not printed a second time above it.
+    const flatten = (value: string): string => value.replace(/\s+/g, " ");
+    const text = decision.description === null ? decision.title
+      : flatten(decision.description).startsWith(flatten(decision.title.replace(/\.\.\.$/, ""))) ? decision.description.slice(0, 600)
+      : `${decision.title}\n\n${decision.description.slice(0, 600)}`;
+    const question = `${decision.project}: ${text}`;
+    return { title, body: [question, lines.join("\n"), `ID: ${decision.id}`].join("\n\n") };
+  }
   const parts = [
     decision.description === null ? "" : decision.description.slice(0, 600),
     lines.join("\n"),
@@ -43,7 +54,7 @@ export function decisionImessage(decision: Decision): { title: string; body: str
     decision.source_url ?? "",
     `Decision ID: ${decision.id}`,
   ];
-  return { title: `${decision.project}: ${decision.title}`.slice(0, 160), body: parts.filter((part) => part !== "").join("\n\n") };
+  return { title, body: parts.filter((part) => part !== "").join("\n\n") };
 }
 
 /** One iMessage for a question, sent as an urgent notice. The channel and fallback match what an alert of the same tier would use. */
@@ -51,7 +62,7 @@ export function decisionOutbound(channel: string, decision: Decision, fallback: 
   const { title, body } = decisionImessage(decision);
   return {
     action: "imessage", channel, event_id: null, source: decision.source, tier: 1, severity: "critical", project: decision.project, title, body, link: null,
-    reminder: 0, fallback, machine: "", test: false,
+    reminder: 0, fallback, machine: "", test: false, ...(decision.only_channel === "imessage" ? { plain: true } : {}),
   };
 }
 
@@ -66,7 +77,7 @@ export type DecisionLadderSettings = { discord_dm: boolean; escalate: boolean; e
 
 /** When the iMessage step is due: at once for an urgent question, else the question's own minutes or the setting's. A step that would fall after the deadline is skipped. */
 export function ladderStart(decision: Decision, settings: DecisionLadderSettings, now: string): { at: string | null; immediate: boolean } {
-  if (decision.urgent === 1) return { at: now, immediate: true };
+  if (decision.urgent === 1 || decision.only_channel === "imessage") return { at: now, immediate: true };
   const minutes = decision.escalate_min ?? (settings.escalate ? settings.escalate_after_min : 0);
   if (minutes <= 0) return { at: null, immediate: false };
   const at = new Date(Date.parse(now) + minutes * 60_000).toISOString();

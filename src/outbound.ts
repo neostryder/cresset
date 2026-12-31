@@ -25,6 +25,8 @@ export type OutboundPayload = {
   /** The machine a desktop toast is for; empty means every connected agent. */
   machine: string;
   test: boolean;
+  /** The body is the whole message: no severity headline and no line naming the sender. */
+  plain?: boolean;
   owner_digest_ids?: string[];
   /** A report to mail as it is. Present only for an email delivery of an event that carries mail. */
   mail?: MailParts;
@@ -77,6 +79,7 @@ function heading(payload: OutboundPayload): string {
 
 /** Plain text for iMessage, email, and Teams: a tagged headline, the body, and the link, in that order. */
 export function plainMessage(payload: OutboundPayload, max = 1500): string {
+  if (payload.plain === true) return flat(payload.body, max);
   const source = payload.project ? `${payload.source} / ${payload.project}` : payload.source;
   const parts = [heading(payload), payload.body ? flat(payload.body, max) : "", payload.link ?? "", payload.test ? "" : `From ${source}`].filter(Boolean);
   return flat(parts.join("\n\n"), max);

@@ -1265,7 +1265,7 @@ export class Hub extends DurableObject<Env> {
   /** The first step for a new question: the owner's Discord direct messages, and the time the iMessage step is due (at once when the question is urgent). */
   private startDecisionLadder(decision: Decision, now: string): Decision {
     const settings = this.automation().decisions;
-    if (this.adapterConfigured() && settings.discord_dm) {
+    if (this.adapterConfigured() && settings.discord_dm && decision.only_channel === null) {
       this.store.enqueue(null, decisionDmPayload(decision, this.discordRecipient), now);
       this.store.decisionLog(decision.id, "discord.dm", "queued", "question", now);
     }
@@ -1293,7 +1293,7 @@ export class Hub extends DurableObject<Env> {
 
   /** A settled question closes its Discord message, and the owner's iMessage thread gets a short note when that thread was ever asked, so no message is left waiting for a reply. */
   private closeDecisionElsewhere(decision: Decision, now: string): void {
-    if (this.adapterConfigured() && this.automation().decisions.discord_dm) this.store.enqueue(null, decisionUpdatePayload(decision, this.discordRecipient), now);
+    if (this.adapterConfigured() && this.automation().decisions.discord_dm && decision.only_channel === null) this.store.enqueue(null, decisionUpdatePayload(decision, this.discordRecipient), now);
     const channel = this.imessageChannelId();
     if (channel !== undefined && decision.ladder_rung >= 1 && decision.answered_by !== "imessage") {
       this.store.enqueue(null, { ...testOutboundPayload("imessage", channel), title: AUTOMATION_STRINGS.handled_note_title, body: decisionHandledNote(decision).slice(0, 600), tier: 4, severity: "info", test: false }, now);
@@ -1317,17 +1317,28 @@ export class Hub extends DurableObject<Env> {
     try {
       if (option !== undefined) {
         await this.settle(answerDecision(decision, { option: option.id, by: "imessage" }, now));
+        await this.receipt(option.label, now);
         return true;
       }
       // Words that match no option are the owner's own answer, but only when they were threaded to the question or it is the only one asked.
       if (answer.text !== undefined && decision.allow_text === 1 && (answer.target !== undefined || this.store.messagedDecisions().length === 1)) {
         await this.settle(answerDecision(decision, { text: answer.text, by: "imessage" }, now));
+        await this.receipt(answer.text, now);
         return true;
       }
     } catch (error) {
       if (!(error instanceof LifecycleError)) throw error;
     }
     return false;
+  }
+
+  /** Tells the owner their iMessage answer was taken, so a tapback or a number is never left in doubt. */
+  private async receipt(answer: string, now: string): Promise<void> {
+    const channel = this.imessageChannelId();
+    if (channel === undefined) return;
+    const body = AUTOMATION_STRINGS.answer_received.replace("{answer}", () => answer.slice(0, 120));
+    this.store.enqueue(null, { ...testOutboundPayload("imessage", channel), title: body, body, tier: 4, severity: "info", test: false, plain: true }, now);
+    await this.schedule();
   }
 
   private async attemptCallback(decision: Decision, now: string): Promise<Decision> {
@@ -1379,7 +1390,7 @@ export class Hub extends DurableObject<Env> {
     }
     if (Date.parse(now) - Date.parse(last) < DECISION_DIGEST_INTERVAL_MS) return;
     this.store.setMeta("last_decision_digest_at", now);
-    const open = this.store.listDecisions("open", undefined, 200);
+    const open = this.store.listDecisions("open", undefined, 200).filter((decision) => decision.only_channel === null);
     if (open.length === 0) return;
     await sendStatus(this.env.TELEGRAM_BOT_TOKEN, this.env.TELEGRAM_CHAT_ID, decisionDigestText(open, now), null, true);
   }
@@ -1798,6 +1809,8 @@ export class Hub extends DurableObject<Env> {
       }
       if (!this.store.consumeBudget(principal.source, now.slice(0, 10), now)) return c.json({ error: "budget" }, 429);
       await this.recoverQuiet(principal.source.name, now);
+      // An iMessage-only question with no iMessage channel would reach nobody, so the asker is told instead.
+      if (input.only === "imessage" && this.imessageChannelId() === undefined) return c.json({ error: "no_channel" }, 409);
       const decision = prepareDecision(input, principal.source.name, crypto.randomUUID(), now);
       // A source that floods, or repeats a question that is still open, is held back from Telegram and push. Its decisions stay open and appear in the weekly summary and the console.
       const hold = this.store.announcedDecisionsSince(decision.source, new Date(Date.parse(now) - DECISION_FLOOD_WINDOW_MS).toISOString()) >= DECISION_FLOOD_LIMIT ? "flood" : this.store.hasOpenTwin(decision.source, decision.title, decision.description) ? "duplicate" : undefined;
@@ -1807,11 +1820,11 @@ export class Hub extends DurableObject<Env> {
         await this.schedule();
         return c.json({ id: decision.id, state: decision.state, expires_at: decision.expires_at, deduped: false, delivered: false, held: hold, redacted: Boolean(decision.redacted) }, 201);
       }
-      const announced = await this.announceDecision(decision);
+      const announced = decision.only_channel === null ? await this.announceDecision(decision) : { decision, delivered: true };
       const delivered = announced.delivered;
       const sent = this.startDecisionLadder(announced.decision, now);
       await this.schedule();
-      this.background(this.notifyPush({ title: sent.title, body: `Decision waiting from ${sent.source} for ${sent.project}`, tag: `decision-${sent.id}`, urgent: true, ...pushDecision(sent.id, JSON.parse(sent.options) as { id: string; label: string }[]) }, "decision", 1));
+      if (sent.only_channel === null) this.background(this.notifyPush({ title: sent.title, body: `Decision waiting from ${sent.source} for ${sent.project}`, tag: `decision-${sent.id}`, urgent: true, ...pushDecision(sent.id, JSON.parse(sent.options) as { id: string; label: string }[]) }, "decision", 1));
       return c.json({ id: sent.id, state: sent.state, expires_at: sent.expires_at, deduped: false, delivered, redacted: Boolean(sent.redacted) }, 201);
     });
 
