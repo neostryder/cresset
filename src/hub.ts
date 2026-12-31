@@ -1142,7 +1142,8 @@ export class Hub extends DurableObject<Env> {
       await sendStatus(this.env.TELEGRAM_BOT_TOKEN, this.env.TELEGRAM_CHAT_ID, `Gave up sending to ${payload.channel} after ${attempts} tries: ${payload.title}${row.event_id ? `\nRead the saved event at /v1/events/${row.event_id}` : ""}`, null, false);
       return;
     }
-    if (attempts === 1 && payload.tier <= 2 && payload.fallback.length === 0) {
+    const moved = attempts === 1 && payload.decision_id !== undefined && (await this.askOnTelegram(payload.decision_id));
+    if (attempts === 1 && !moved && payload.tier <= 2 && payload.fallback.length === 0) {
       await sendStatus(this.env.TELEGRAM_BOT_TOKEN, this.env.TELEGRAM_CHAT_ID, `Could not send to ${payload.channel} (${result.detail}); retrying: ${payload.title}`, null, false);
     }
     const wait = OUTBOX_BACKOFF_MS[attempts - 1] ?? OUTBOX_BACKOFF_MS[OUTBOX_BACKOFF_MS.length - 1]!;
@@ -1256,6 +1257,13 @@ export class Hub extends DurableObject<Env> {
     this.closeDecisionElsewhere(decision, new Date().toISOString());
     await this.schedule();
     return decision;
+  }
+
+  /** A question whose phone message could not be sent goes to Telegram, while the owner has questions set to iMessage only. */
+  private async askOnTelegram(id: string): Promise<boolean> {
+    const decision = this.store.decision(id);
+    if (decision === undefined || decision.state !== "open" || decision.telegram_message_id !== null || !this.automation().decisions.imessage_only) return false;
+    return (await this.announceDecision(decision)).delivered;
   }
 
   private imessageChannelId(): string | undefined {
@@ -1812,6 +1820,7 @@ export class Hub extends DurableObject<Env> {
       // An iMessage-only question with no iMessage channel would reach nobody, so the asker is told instead.
       if (input.only === "imessage" && this.imessageChannelId() === undefined) return c.json({ error: "no_channel" }, 409);
       const decision = prepareDecision(input, principal.source.name, crypto.randomUUID(), now);
+      if (this.automation().decisions.imessage_only && this.imessageChannelId() !== undefined) decision.only_channel = "imessage";
       // A source that floods, or repeats a question that is still open, is held back from Telegram and push. Its decisions stay open and appear in the weekly summary and the console.
       const hold = this.store.announcedDecisionsSince(decision.source, new Date(Date.parse(now) - DECISION_FLOOD_WINDOW_MS).toISOString()) >= DECISION_FLOOD_LIMIT ? "flood" : this.store.hasOpenTwin(decision.source, decision.title, decision.description) ? "duplicate" : undefined;
       this.store.insertDecision(decision);

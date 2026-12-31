@@ -28,6 +28,8 @@ export type OutboundPayload = {
   /** The body is the whole message: no severity headline and no line naming the sender. */
   plain?: boolean;
   owner_digest_ids?: string[];
+  /** The question this message asks, so another channel can take it over when the send fails. */
+  decision_id?: string;
   /** A report to mail as it is. Present only for an email delivery of an event that carries mail. */
   mail?: MailParts;
 };
@@ -42,7 +44,7 @@ export function isOutboundAction(value: unknown): value is OutboundAction {
 export function outboundPayload(action: OutboundAction, channel: string, event: StoredEvent, extra: Partial<Pick<OutboundPayload, "reminder" | "fallback" | "machine">> = {}): OutboundPayload {
   return {
     action, channel, event_id: event.id, source: event.source, tier: event.tier, severity: TIER_NAMES[event.tier as 1 | 2 | 3 | 4 | 5], project: event.project,
-    title: event.title, body: event.body ?? event.description, link: event.link, reminder: extra.reminder ?? 0, fallback: extra.fallback ?? [], machine: extra.machine ?? "", test: false,
+    title: event.title, body: action === "imessage" ? brief(event.description || (event.body ?? "")) : event.body ?? event.description, link: event.link, reminder: extra.reminder ?? 0, fallback: extra.fallback ?? [], machine: extra.machine ?? "", test: false,
     ...(action === "email" ? mailOf(event) : {}),
   };
 }
@@ -69,6 +71,15 @@ export function testOutboundPayload(action: OutboundAction, channel: string, mac
 function flat(text: string, max: number): string {
   const clean = text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, " ").replace(/\r\n?/g, "\n").trim();
   return clean.length > max ? `${clean.slice(0, max - 3).trimEnd()}...` : clean;
+}
+
+/** A phone message carries the first sentences rather than the whole report, ending at a sentence or a line where one is close enough. */
+function brief(text: string, max = 280): string {
+  const clean = flat(text, Number.MAX_SAFE_INTEGER);
+  if (clean.length <= max) return clean;
+  const head = clean.slice(0, max);
+  const end = Math.max(head.lastIndexOf(". "), head.lastIndexOf("\n"));
+  return end >= max / 3 ? head.slice(0, end + 1).trimEnd() : flat(clean, max);
 }
 
 function heading(payload: OutboundPayload): string {

@@ -62,7 +62,7 @@ export function decisionOutbound(channel: string, decision: Decision, fallback: 
   const { title, body } = decisionImessage(decision);
   return {
     action: "imessage", channel, event_id: null, source: decision.source, tier: 1, severity: "critical", project: decision.project, title, body, link: null,
-    reminder: 0, fallback, machine: "", test: false, ...(decision.only_channel === "imessage" ? { plain: true } : {}),
+    reminder: 0, fallback, machine: "", test: false, decision_id: decision.id, ...(decision.only_channel === "imessage" ? { plain: true } : {}),
   };
 }
 

@@ -24,7 +24,7 @@ export function teamsReady(env: TeamsEnv): boolean {
 
 /** A message with one adaptive card, the shape the Workflows webhook trigger expects. */
 export function teamsBody(payload: OutboundPayload): string {
-  const text = plainMessage(payload, 3000);
+  const text = plainMessage(payload, 10_000);
   const card = {
     type: "AdaptiveCard",
     $schema: "http://adaptivecards.io/schemas/adaptive-card.json",

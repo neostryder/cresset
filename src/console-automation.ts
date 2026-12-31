@@ -34,7 +34,7 @@ return lab(label,c)}
 function dayName(i){return T.auto_days.split("|")[i]}
 function autoLine(section,s){
 var a=A.settings[section];
-if(section==="decisions")return a.escalate?fmt(T.auto_decisions_on,{min:a.escalate_after_min}):T.auto_decisions_off;
+if(section==="decisions")return a.imessage_only?T.auto_decisions_only_on:a.escalate?fmt(T.auto_decisions_on,{min:a.escalate_after_min}):T.auto_decisions_off;
 if(!a.enabled&&section!=="mark_read"&&section!=="replies")return T["auto_"+section+"_off"];
 if(section==="unacked")return fmt(T.auto_unacked_on,{tier:T["tier_"+a.max_tier]||a.max_tier,every:a.every_min,times:a.times});
 if(section==="flap")return fmt(T.auto_flap_on,{threshold:a.threshold,window:a.window_min,summary:a.summary_min});
@@ -56,7 +56,7 @@ var AUTO_SPEC=[
 ["presence",[["enabled","bool"],["active_s","int",60,3600]]],
 ["canary",[["enabled","bool"],["at","time"]]],
 ["replies",[["enabled","bool"],["model","bool"],["toast_click","bool"]]],
-["decisions",[["discord_dm","bool"],["escalate","bool"],["escalate_after_min","int",1,1440]]]];
+["decisions",[["imessage_only","bool"],["discord_dm","bool"],["escalate","bool"],["escalate_after_min","int",1,1440]]]];
 function noiseBox(){
 var box=el("div","panel"),s=A.status.noise;
 box.appendChild(el("div","rsum",s.last?fmt(T.auto_noise_last,{when:when(s.last.at),events:s.last.events,sources:s.last.sources.length}):T.auto_noise_never));

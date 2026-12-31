@@ -19,7 +19,7 @@ const markReadSchema = z.object({ enabled: z.boolean(), imessage_note: z.boolean
 const presenceSchema = z.object({ enabled: z.boolean(), active_s: z.number().int().min(60).max(3600) }).strict();
 const canarySchema = z.object({ enabled: z.boolean(), at: clock, off: z.array(channelId).max(40) }).strict();
 const repliesSchema = z.object({ enabled: z.boolean(), model: z.boolean().default(true), toast_click: z.boolean().default(true) }).strict();
-const decisionsSchema = z.object({ discord_dm: z.boolean(), escalate: z.boolean(), escalate_after_min: z.number().int().min(1).max(1440) }).strict();
+const decisionsSchema = z.object({ imessage_only: z.boolean(), discord_dm: z.boolean(), escalate: z.boolean(), escalate_after_min: z.number().int().min(1).max(1440) }).strict();
 
 export const automationSchema = z.object({
   unacked: unackedSchema,
@@ -48,7 +48,8 @@ export const DEFAULT_AUTOMATION: Automation = {
   canary: { enabled: true, at: "10:00", off: [] },
   replies: { enabled: true, model: true, toast_click: true },
   // A question goes to Discord DM and Telegram first; an iMessage follows when nobody has answered after this many minutes.
-  decisions: { discord_dm: true, escalate: true, escalate_after_min: 15 },
+  // With imessage_only on, a question goes to iMessage alone, and to Telegram only when that message cannot be sent.
+  decisions: { imessage_only: false, discord_dm: true, escalate: true, escalate_after_min: 15 },
 };
 
 export const automationPatchSchema = z.object({

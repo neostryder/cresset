@@ -5,7 +5,7 @@ import { optionForEmoji, signCallback, tapbackEmoji } from "../src/decision";
 import { decisionImessage, ladderStart } from "../src/decision-delivery";
 import type { Decision, Env } from "../src/types";
 import { decisionInput } from "./fixtures";
-import { secrets, useHub } from "./harness";
+import { ADMIN, secrets, useHub } from "./harness";
 
 vi.mock("cloudflare:workers", () => ({
   DurableObject: class {
@@ -163,6 +163,35 @@ describe("the decision ladder through the Hub", () => {
     expect(imessages().at(-1)).toBe(AUTOMATION_STRINGS.answer_received.replace("{answer}", "Accept the report"));
     expect(adapterBodies()).toHaveLength(0);
     expect(h.telegramBodies()).toHaveLength(0);
+  });
+
+  const imessageOnly = async () => {
+    const saved = await h.request("/v1/automation", "POST", ADMIN, { decisions: { imessage_only: true } });
+    expect(saved.status).toBe(200);
+  };
+
+  it("asks by iMessage alone when the owner's switch is on", async () => {
+    const token = await boot();
+    await imessageOnly();
+    const id = await ask(token, { external_ref: "switch-1" });
+    await h.hub.alarm();
+    expect(row(id)).toMatchObject({ only_channel: "imessage" });
+    expect(imessages()).toHaveLength(1);
+    expect(adapterBodies()).toHaveLength(0);
+    expect(h.telegramBodies()).toHaveLength(0);
+  });
+
+  it("takes the question to Telegram when that iMessage cannot be sent", async () => {
+    const token = await boot();
+    await imessageOnly();
+    const original = h.upstream.getMockImplementation()!;
+    h.upstream.mockImplementation(async (url, init) => (String(url).startsWith("https://bb.example.com/") ? new Response("{}", { status: 502 }) : original(url, init)));
+    const id = await ask(token, { external_ref: "switch-2" });
+    await h.hub.alarm();
+    const bodies = h.telegramBodies().map((body) => JSON.stringify(body));
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0]).toContain(decisionInput.title);
+    expect(row(id).telegram_message_id).not.toBeNull();
   });
 
   it("holds a flood of iMessage-only questions like any other", async () => {

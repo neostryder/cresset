@@ -35,15 +35,25 @@ const ok = (status = 200) => new Response(status === 204 ? null : "{}", { status
 
 describe("message text", () => {
   it("tags the severity, keeps body and link, and names the source", async () => {
-    const event = await storedEvent({ tier: 1, title: "Disk full", body: "The volume is at 100 percent.", link: "https://example.com/run/1", source: "watchdog", project: "infra" });
+    const event = await storedEvent({ tier: 1, title: "Disk full", description: "", body: "The volume is at 100 percent.", link: "https://example.com/run/1", source: "watchdog", project: "infra" });
     const text = plainMessage(outboundPayload("imessage", "imessage-me", event));
     expect(text).toBe("[Critical] Disk full\n\nThe volume is at 100 percent.\n\nhttps://example.com/run/1\n\nFrom watchdog / infra");
     expect(emailSubject(outboundPayload("email", "email-me", event, { reminder: 2 }))).toBe("Cresset: [Critical (reminder 2)] Disk full");
   });
 
+  it("texts the summary rather than the report, and cuts a long one at a sentence", async () => {
+    const report = await storedEvent({ title: "T", description: "The backup failed.", body: "line\n".repeat(200) });
+    expect(plainMessage(outboundPayload("imessage", "imessage-me", report))).not.toContain("line");
+    expect(plainMessage(outboundPayload("teams", "teams-me", report))).toContain("line");
+    const long = await storedEvent({ title: "T", description: `The volume is full. ${"The writes are failing now. ".repeat(20)}` });
+    const sent = outboundPayload("imessage", "imessage-me", long).body;
+    expect(sent.length).toBeLessThanOrEqual(280);
+    expect(sent.endsWith(".")).toBe(true);
+  });
+
   it("bounds the length and strips control characters", async () => {
     const event = await storedEvent({ title: "T", body: `${"x".repeat(5000)}\u0007` });
-    const text = plainMessage(outboundPayload("imessage", "imessage-me", event), 300);
+    const text = plainMessage(outboundPayload("teams", "teams-me", event), 300);
     expect(text.length).toBeLessThanOrEqual(300);
     expect(text.endsWith("...")).toBe(true);
     expect(text).not.toContain("\u0007");
